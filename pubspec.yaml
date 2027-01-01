@@ -47,6 +47,7 @@ dependencies:
   media_kit_libs_video: ^1.0.7
   video_player: ^2.11.0
   video_player_tvos: ^0.0.2
+  flutter_tvos: ^1.1.5
   crypto: ^3.0.7
   cryptography: ^2.7.0
   file_picker: ^10.3.10

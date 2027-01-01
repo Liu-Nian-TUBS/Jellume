@@ -42,6 +42,7 @@ import 'caption_panel.dart';
 import 'volume.dart';
 import 'gesture_surface.dart';
 import 'transport_controls.dart';
+import 'tv_scrub.dart';
 import 'playback_danmaku.dart';
 import 'playback_diagnostics.dart';
 import 'playback_timing.dart';
@@ -188,6 +189,12 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
 
   final _tvScreenFocus = FocusNode(debugLabel: 'TV playback');
   final _tvTransportFocus = FocusNode(debugLabel: 'TV play/pause');
+  final _tvSliderFocus = FocusNode(debugLabel: 'TV timeline');
+  // Apple TV style seeking: one pending target shown on the timeline.
+  Timer? _scrubTimer;
+  DateTime? _arrowDownAt, _holdLast;
+  bool _arrowFromSwipe = false, _holding = false;
+  int _revealTouch = -1;
   bool _tv = false, _appleTv = false;
   bool _dlnaCastingEnabled = false;
   bool controls = true, menuOpen = false, fill = false, exiting = false;
@@ -263,6 +270,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       if (!_tv) battery.start();
     }
     if (_tv) controls = false;
+    if (_appleTv) TvRemoteTouch.instance.onMove = _onTouchMove;
     final app = AppScope.select(context, (s) => s.settings)!;
     queue = PlaybackQueue(app.api(widget.server), item, widget.queue)
       ..addListener(update)
@@ -522,6 +530,10 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     if (!_canControlPlayback || (!mediaKey && !surfaceKey)) {
       return KeyEventResult.ignored;
     }
+    if (key == LogicalKeyboardKey.arrowLeft ||
+        key == LogicalKeyboardKey.arrowRight) {
+      return _tvSeekKey(event, key == LogicalKeyboardKey.arrowRight);
+    }
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.handled;
     }
@@ -533,26 +545,161 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     final s = session!;
     if (mediaKey || select) {
       if (event is KeyDownEvent) {
-        if (key == LogicalKeyboardKey.mediaPlay) {
+        final pausing =
+            s.player.state.playing && key != LogicalKeyboardKey.mediaPlay;
+        if (drag != null && key != LogicalKeyboardKey.mediaPause) {
+          _commitScrub(play: true);
+        } else if (key == LogicalKeyboardKey.mediaPlay) {
           unawaited(s.player.play());
         } else if (key == LogicalKeyboardKey.mediaPause) {
           unawaited(s.player.pause());
         } else {
           unawaited(s.player.playOrPause());
         }
+        // Like the Apple TV app, pausing shows the timeline ready to scrub.
+        if (pausing && drag == null) _revealTimeline();
       }
-    } else if (key == LogicalKeyboardKey.arrowLeft ||
-        key == LogicalKeyboardKey.arrowRight) {
-      final forward = key == LogicalKeyboardKey.arrowRight;
-      final seconds = s.app.value(forward ? 'forwardSeconds' : 'rewindSeconds');
-      final offset = Duration(milliseconds: (seconds * 1000).round());
-      unawaited(s.seek(s.player.state.position + (forward ? offset : -offset)));
     } else if (event is KeyDownEvent) {
       setState(() => controls = true);
       _focusTvTransport();
       armHide();
     }
     return KeyEventResult.handled;
+  }
+
+  /// Left/right on the video or the timeline. A click skips once, holding
+  /// scrubs faster the longer it is held and seeks once on release, and a
+  /// swipe never seeks by itself: it reveals the timeline, where touch
+  /// movement scrubs a pending position that Select confirms.
+  KeyEventResult _tvSeekKey(KeyEvent event, bool forward, {bool onBar = false}) {
+    final s = session;
+    if (s == null || !_canControlPlayback) return KeyEventResult.ignored;
+    if (event is KeyDownEvent) {
+      _arrowDownAt = _holdLast = DateTime.now();
+      _holding = false;
+      _arrowFromSwipe = TvRemoteTouch.instance.swiping;
+      if (_arrowFromSwipe && !onBar) {
+        // The swipe that reveals the timeline does not also scrub it.
+        _revealTouch = TvRemoteTouch.instance.touchId;
+        _revealTimeline();
+      }
+      return KeyEventResult.handled;
+    }
+    if (_arrowFromSwipe) return KeyEventResult.handled;
+    if (event is KeyRepeatEvent) {
+      final now = DateTime.now();
+      final held = now.difference(_arrowDownAt ?? now).inMilliseconds / 1000;
+      final step = now.difference(_holdLast ?? now).inMilliseconds.clamp(0, 250);
+      _holdLast = now;
+      _holding = true;
+      // Seconds of video per second held.
+      final speed = held < 1.5 ? 20 : (held < 4 ? 60 : 180);
+      _scrubBy(Duration(milliseconds: (forward ? 1 : -1) * speed * step));
+      return KeyEventResult.handled;
+    }
+    if (event is KeyUpEvent) {
+      if (_holding) {
+        _holding = false;
+        _commitScrub();
+        return KeyEventResult.handled;
+      }
+      final seconds = s.app.value(forward ? 'forwardSeconds' : 'rewindSeconds');
+      final offset = Duration(milliseconds: (seconds * 1000).round());
+      if (drag != null) {
+        _scrubBy(forward ? offset : -offset);
+      } else {
+        unawaited(s.seek(s.player.state.position + (forward ? offset : -offset)));
+        setState(() => controls = true);
+        armHide();
+      }
+    }
+    return KeyEventResult.handled;
+  }
+
+  /// Keys while the timeline has focus.
+  KeyEventResult _tvSliderKey(KeyEvent event) {
+    final key = event.logicalKey;
+    if (!_canControlPlayback) return KeyEventResult.ignored;
+    if (event is KeyDownEvent) armHide();
+    if (key == LogicalKeyboardKey.arrowLeft ||
+        key == LogicalKeyboardKey.arrowRight) {
+      return _tvSeekKey(event, key == LogicalKeyboardKey.arrowRight, onBar: true);
+    }
+    if (key == LogicalKeyboardKey.select ||
+        key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.gameButtonA) {
+      if (event is KeyDownEvent) {
+        if (drag != null) {
+          _commitScrub(play: true);
+        } else {
+          unawaited(session!.player.playOrPause());
+        }
+      }
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  void _onTouchMove(double dx) {
+    final s = session;
+    if (s == null ||
+        !mounted ||
+        !controls ||
+        menuOpen ||
+        !_tvSliderFocus.hasFocus ||
+        TvRemoteTouch.instance.touchId == _revealTouch ||
+        !_canControlPlayback) {
+      return;
+    }
+    final total = s.player.state.duration.inSeconds;
+    if (total <= 0) return;
+    // The pad is two units wide. One unit covers 6% of the video, between
+    // 30 seconds and 5 minutes, so short swipes make fine adjustments.
+    final perUnit = (total * .06).clamp(30, 300);
+    _scrubBy(Duration(milliseconds: (dx * perUnit * 1000).round()));
+  }
+
+  void _scrubBy(Duration delta) {
+    final s = session;
+    if (s == null || delta == Duration.zero) return;
+    final total = s.player.state.duration.inMilliseconds.toDouble();
+    if (total <= 0) return;
+    final base = drag ?? s.player.state.position.inMilliseconds.toDouble();
+    setState(() {
+      drag = (base + delta.inMilliseconds).clamp(0, total).toDouble();
+      controls = true;
+    });
+    hide?.cancel();
+    _scrubTimer?.cancel();
+    _scrubTimer = Timer(const Duration(seconds: 10), _cancelScrub);
+  }
+
+  void _commitScrub({bool play = false}) {
+    _scrubTimer?.cancel();
+    final target = drag;
+    final s = session;
+    if (target == null || s == null) return;
+    setState(() => drag = null);
+    unawaited(s.seek(Duration(milliseconds: target.round())));
+    if (play && !s.player.state.playing) unawaited(s.player.play());
+    armHide();
+  }
+
+  void _cancelScrub() {
+    _scrubTimer?.cancel();
+    if (!mounted || drag == null) return;
+    setState(() => drag = null);
+    armHide();
+  }
+
+  void _revealTimeline() {
+    setState(() => controls = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && controls && !menuOpen && _tvSliderFocus.context != null) {
+        _tvSliderFocus.requestFocus();
+      }
+    });
+    armHide();
   }
 
   Future<void> exit() async {
@@ -931,9 +1078,14 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   @override
   void dispose() {
     hide?.cancel();
+    _scrubTimer?.cancel();
+    if (TvRemoteTouch.instance.onMove == _onTouchMove) {
+      TvRemoteTouch.instance.onMove = null;
+    }
     _segmentFocus.dispose();
     _tvScreenFocus.dispose();
     _tvTransportFocus.dispose();
+    _tvSliderFocus.dispose();
     WidgetsBinding.instance.removeObserver(this);
     playbackWindow.removeListener(windowChanged);
     playbackWindow.dispose();

@@ -11,6 +11,8 @@ extension _PlayerPageView on _PlayerPageState {
         if (popped) return;
         if (next != null) {
           _dismissNext();
+        } else if (_tv && drag != null) {
+          _cancelScrub();
         } else if (_tv && !controls && _segmentFocus.hasFocus) {
           _tvScreenFocus.requestFocus();
         } else if (_tv && controls && _canControlPlayback) {
@@ -443,10 +445,24 @@ extension _PlayerPageView on _PlayerPageState {
       builder: (context, _) {
         final state = s.player.state;
         final progress = drag ?? state.position.inMilliseconds.toDouble();
+        final pending = _tv ? drag : null;
+        final offset = pending == null
+            ? null
+            : Duration(
+                milliseconds: (pending - state.position.inMilliseconds).round(),
+              );
         return PlaybackBarFade.foreground(
           Row(
             children: [
               timestamp(Duration(milliseconds: progress.round())),
+              if (offset case final offset?)
+                Padding(
+                  padding: const EdgeInsets.only(left: 6),
+                  child: Text(
+                    '${offset.isNegative ? '-' : '+'}${clockTime(offset.abs())}',
+                    style: timeStyle.copyWith(color: Colors.amberAccent),
+                  ),
+                ),
               Expanded(child: _seekSlider(context, s, progress, scale)),
               timestamp(state.duration),
             ],
@@ -492,7 +508,13 @@ extension _PlayerPageView on _PlayerPageState {
         thumbShape: RoundSliderThumbShape(enabledThumbRadius: 6 * scale),
         overlayShape: RoundSliderOverlayShape(overlayRadius: 14 * scale),
       ),
-      child: playbackSliderNavigation(context, _tvTransportFocus, slider),
+      child: playbackSliderNavigation(
+        context,
+        _tvTransportFocus,
+        slider,
+        focusNode: _tv ? _tvSliderFocus : null,
+        onKey: _tv ? _tvSliderKey : null,
+      ),
     );
   }
 

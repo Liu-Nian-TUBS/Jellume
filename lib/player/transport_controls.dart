@@ -224,17 +224,23 @@ class PlaybackTransportControls extends StatelessWidget {
 Widget playbackSliderNavigation(
   BuildContext context,
   FocusNode play,
-  Slider slider,
-) {
+  Slider slider, {
+  FocusNode? focusNode,
+  KeyEventResult Function(KeyEvent event)? onKey,
+}) {
   if (!TvMode.of(context)) return slider;
   final scale = PlaybackBar.scaleOf(context);
+  // With a focus node the timeline itself takes focus and the player decides
+  // what left/right mean. The slider's own keys would jump 10% per press.
+  final owned = focusNode != null;
   return Focus(
-    canRequestFocus: false,
+    focusNode: focusNode,
+    canRequestFocus: owned,
     onKeyEvent: (_, event) {
       if (event.logicalKey != LogicalKeyboardKey.arrowDown ||
           play.parent == null ||
           !play.canRequestFocus) {
-        return KeyEventResult.ignored;
+        return onKey?.call(event) ?? KeyEventResult.ignored;
       }
       if (event is KeyDownEvent) play.requestFocus();
       return KeyEventResult.handled;
@@ -249,7 +255,10 @@ Widget playbackSliderNavigation(
                 ? Border.all(color: Colors.white, width: 2)
                 : null,
           ),
-          child: tvSliderNavigation(context, slider),
+          child: ExcludeFocus(
+            excluding: owned,
+            child: tvSliderNavigation(context, slider),
+          ),
         ),
       ),
     ),

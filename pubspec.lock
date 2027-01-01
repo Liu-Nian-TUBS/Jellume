@@ -261,6 +261,14 @@ packages:
     description: flutter
     source: sdk
     version: "0.0.0"
+  flutter_tvos:
+    dependency: "direct main"
+    description:
+      name: flutter_tvos
+      sha256: "c637ff4de5bd455449d259f33f55fe233cdc5b4b86fd5047a0b034b09bcf2355"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.1.5"
   flutter_web_plugins:
     dependency: transitive
     description: flutter

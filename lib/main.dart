@@ -26,11 +26,14 @@ import 'ui/mobile_shell.dart';
 import 'ui/page_visibility.dart';
 import 'ui/theme.dart';
 import 'ui/tv_mode.dart';
+import 'player/tv_scrub.dart';
 
 export 'ui/mobile_shell.dart' show MobileShell;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Siri Remote touch data tells a swipe from a click while seeking.
+  TvRemoteTouch.instance.init();
   final androidTv = await TvMode.detectAndroidTv();
   if (androidTv || isAppleTv) {
     // A TV remote has focus before its first key event.
