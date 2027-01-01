@@ -429,15 +429,15 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
 
   void armHide() {
     hide?.cancel();
-    if (_tv) return;
-    final seconds = session?.app.value('autoHideControlsSeconds') ?? 3;
+    final seconds = session?.app.value('autoHideControlsSeconds') ?? (_tv ? 5 : 3);
     if (seconds <= 0) return;
     hide = Timer(Duration(milliseconds: (seconds * 1000).round()), () {
       if (mounted &&
           !menuOpen &&
           drag == null &&
           !gestureDragging &&
-          !switching) {
+          !switching &&
+          (!_tv || session?.player.state.playing == true)) {
         setState(() => controls = false);
       }
     });

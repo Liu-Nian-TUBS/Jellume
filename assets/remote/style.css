@@ -221,6 +221,7 @@ main { padding: 28px 0 18px }
   flex: none;
 }
 .logo.emby { background: linear-gradient(145deg,#67ca74,#187d56) }
+.logo.plex { background: linear-gradient(145deg,#f5b942,#e5a00d) }
 .current-label { font-size: .8rem; color: var(--ok) }
 .grip { touch-action: none; user-select: none; color: var(--muted); padding: 4px; width: 30px; height: 50px; display:grid; place-items:center; cursor: grab }
 .dragging { opacity: .62; background: var(--fill) }

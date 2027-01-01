@@ -32,7 +32,7 @@ export function servers(ui) {
         'empty',
         icon('server', 52),
         el('h1', '', t('添加服务器')),
-        hint('连接 Jellyfin 或 Emby，保存后即可在电视上浏览媒体。'),
+        hint('连接 Jellyfin、Emby 或 Plex，保存后即可在电视上浏览媒体。'),
         btn('添加服务器', add, 'primary', 'plus'),
       ),
     );
@@ -47,7 +47,7 @@ export function servers(ui) {
       el('strong', '', server.name),
       el('small', '', [
         server.httpStatus && t(server.httpStatus === 'pending' ? 'HTTP 待确认' : 'HTTP 未加密'),
-        server.protocol === 'emby' ? 'Emby' : 'Jellyfin',
+        server.protocol === 'emby' ? 'Emby' : server.protocol === 'plex' ? 'Plex' : 'Jellyfin',
         server.username,
       ].filter(Boolean).join(' · ')),
     );
@@ -56,7 +56,8 @@ export function servers(ui) {
     if (list.length > 1) card.append(grip(ui, group, card, index));
     const menu = iconBtn('more', '服务器操作', () => operations(ui, index));
     menu.setAttribute('aria-label', t('服务器操作') + ' · ' + server.name);
-    card.append(el('span', 'logo ' + server.protocol, server.protocol === 'emby' ? 'E' : 'J'), info, menu);
+    const logoText = server.protocol === 'emby' ? 'E' : server.protocol === 'plex' ? 'P' : 'J';
+    card.append(el('span', 'logo ' + server.protocol, logoText), info, menu);
     group.append(card);
   }
   if (list.length > 1) page.append(hint('拖动左侧手柄调整顺序，也可打开菜单移动。'));
@@ -230,16 +231,28 @@ function edit(ui, index = null, login = false, copy = null) {
 
 function serverForm(ui, old, login, copy) {
   const source = old || copy;
-  const protocol = select(['jellyfin', 'emby'], ['Jellyfin', 'Emby'], source?.protocol || 'jellyfin');
+  const protocol = select(
+    ['jellyfin', 'emby', 'plex'],
+    ['Jellyfin', 'Emby', 'Plex'],
+    source?.protocol || 'jellyfin',
+  );
+  const isPlex = () => protocol.value === 'plex';
   const name = input(source?.name);
   const address = input(source?.address, {
-    placeholder: 'https://media.example.com',
+    placeholder: isPlex() ? 'http://192.168.1.10:32400' : 'https://media.example.com',
     inputMode: 'url',
     maxLength: 8192,
     required: true,
   });
-  const user = input(old?.username, { required: true });
+  const user = input(old?.username, { required: !isPlex() });
   const password = input('', { maxLength: 8192 });
+  function syncProtocolFields() {
+    address.placeholder = isPlex() ? 'http://192.168.1.10:32400' : 'https://media.example.com';
+    user.required = !isPlex();
+    user.placeholder = isPlex() ? t('填 Plex Token 时可留空') : '';
+    password.placeholder = isPlex() ? t('密码或 X-Plex-Token') : '';
+  }
+  syncProtocolFields();
   let register = false,
     tested = null;
   const state = el('small', { role: 'status' });
@@ -272,6 +285,7 @@ function serverForm(ui, old, login, copy) {
   });
   protocol.addEventListener('change', () => {
     password.value = '';
+    syncProtocolFields();
   });
   async function verify(test) {
     if (tested && (!name.value.trim() || tested.name === name.value.trim())) return tested;
