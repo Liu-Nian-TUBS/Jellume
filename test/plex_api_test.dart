@@ -3,11 +3,11 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:my_jellyfin_client/core/api.dart';
-import 'package:my_jellyfin_client/core/models.dart';
-import 'package:my_jellyfin_client/core/playback_quality.dart';
-import 'package:my_jellyfin_client/core/tvos_playback.dart';
-import 'package:my_jellyfin_client/player/playback_reporter.dart';
+import 'package:jellume/core/api.dart';
+import 'package:jellume/core/models.dart';
+import 'package:jellume/core/playback_quality.dart';
+import 'package:jellume/core/tvos_playback.dart';
+import 'package:jellume/player/playback_reporter.dart';
 
 void main() {
   Server plexServer({String token = 'plex-secret-token'}) => Server(

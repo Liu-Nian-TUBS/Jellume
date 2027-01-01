@@ -890,7 +890,7 @@ class PlexAdapter {
             ? 'DOVI'
             : (videoRangeType == 'SDR' ? 'SDR' : 'HDR'),
         'VideoRangeType': videoRangeType,
-        if (doviProfile != null) 'DvProfile': doviProfile,
+        'DvProfile': ?doviProfile,
       },
       if (stream['id'] != null) 'PlexStreamId': stream['id'],
     };
