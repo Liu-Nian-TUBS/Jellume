@@ -25,6 +25,7 @@ import '../ui/tv_mode.dart';
 import 'android_tv_surface_view.dart';
 import 'android_video_view.dart';
 import 'danmaku.dart';
+import 'danmaku_diagnostics.dart';
 import 'danmaku_menu.dart';
 import 'dlna.dart';
 import 'dlna_widgets.dart';

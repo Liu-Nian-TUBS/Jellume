@@ -134,6 +134,7 @@ const defaultAppSettings = <String, dynamic>{
   'danmakuArea': 0.5,
   'danmakuDuration': 8.0,
   'danmakuOffset': 0.0,
+  'danmakuDiagnostics': false,
 };
 
 Json object(Object? value) =>

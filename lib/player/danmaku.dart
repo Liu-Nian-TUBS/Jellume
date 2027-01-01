@@ -12,6 +12,7 @@ import '../core/api.dart';
 import '../core/models.dart';
 import '../core/network_policy.dart';
 import '../core/network_proxy.dart';
+import 'danmaku_diagnostics.dart';
 import 'danmaku_text_cache.dart';
 
 class DanmakuComment {
@@ -270,6 +271,18 @@ class _DanmakuLayerState extends State<DanmakuLayer>
         ? displayTime.value
         : widget.time;
     final error = displayTime.value - _anchor;
+    if (continuing && old.time != widget.time) {
+      DanmakuDiagnostics.instance.sample(
+        errorSeconds: error,
+        kind: widget.time < old.time || error.abs() > .5 * rate
+            ? 'reset'
+            : !_ticker.isActive
+            ? 'stall'
+            : error.abs() < .1 * rate
+            ? 'smooth'
+            : 'snap',
+      );
+    }
     // A decoder can report the seek target before it has decoded a frame.
     // Hold that target until playback actually advances.
     if (continuing && (widget.time < old.time || error.abs() > .5 * rate)) {
@@ -456,6 +469,7 @@ class _DanmakuPainter extends CustomPainter {
     textCache.beginFrame();
     final laneHeight = fontSize * 1.5;
     final lanes = (size.height * area / laneHeight).floor().clamp(1, 40);
+    var painted = 0;
     for (final (:comment, :lane) in schedule.visible(
       comments: comments,
       time: time,
@@ -483,7 +497,9 @@ class _DanmakuPainter extends CustomPainter {
         textCache.resolve(comment.text, comment.color),
         Offset(x, y),
       );
+      painted++;
     }
+    DanmakuDiagnostics.instance.painted(painted);
   }
 
   @override

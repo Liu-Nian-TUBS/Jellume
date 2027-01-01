@@ -3,6 +3,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
+import 'danmaku_diagnostics.dart';
+
 /// Text layout is independent of the media clock and lane position. Retain a
 /// bounded set of native paragraphs instead of shaping every comment on every
 /// frame, including comments replayed only to determine lane occupancy.
@@ -101,6 +103,7 @@ class DanmakuTextCache {
     final bytes = width * height * 4;
     if (width > 4096 || height > 4096 || bytes > maxRasterBytes) {
       painter.paint(canvas, offset);
+      DanmakuDiagnostics.instance.vector();
       return;
     }
     final key = (text, color);
@@ -116,6 +119,7 @@ class DanmakuTextCache {
       }
       if (_rasterBytes + bytes > maxRasterBytes) {
         painter.paint(canvas, offset);
+        DanmakuDiagnostics.instance.vector();
         return;
       }
       final recorder = ui.PictureRecorder();
@@ -126,11 +130,13 @@ class DanmakuTextCache {
         image = picture.toImageSync(width, height);
       } catch (_) {
         painter.paint(canvas, offset);
+        DanmakuDiagnostics.instance.vector();
         return;
       } finally {
         picture.dispose();
       }
       _rasterBytes += bytes;
+      DanmakuDiagnostics.instance.raster();
     }
     _images[key] = image;
     canvas.drawImageRect(

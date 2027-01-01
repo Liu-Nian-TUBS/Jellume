@@ -401,6 +401,12 @@ extension _SettingsSections on _SettingsDetailState {
         scale: AppState.danmakuDurationScale,
       ),
       _slider(app, 'danmakuOffset', '时间偏移', -600, 600, unit: ' 秒'),
+      _toggle(
+        app,
+        'danmakuDiagnostics',
+        '显示弹幕诊断信息',
+        '播放时在左上角显示刷新率、帧率和弹幕同步数据，用于排查卡顿',
+      ),
     ]),
   ];
 

@@ -78,6 +78,8 @@ extension _PlayerPageView on _PlayerPageState {
         if (localControls) ...[
           if (s.app.flag('danmakuEnabled') && comments.isNotEmpty)
             _danmakuLayer(s),
+          if (s.app.flag('danmakuDiagnostics'))
+            const DanmakuDiagnosticsOverlay(),
           if (touchControls) _gestureSurface(context, s),
           if (s.error == null &&
               (switching || s.loading || s.player.state.buffering))
@@ -147,6 +149,27 @@ extension _PlayerPageView on _PlayerPageState {
           state.playing &&
           !state.buffering &&
           !state.completed;
+      final diagnostics = DanmakuDiagnostics.instance;
+      if (diagnostics.enabled) {
+        final reason = interpolate
+            ? '开'
+            : state.buffering
+            ? '关(缓冲)'
+            : !state.playing
+            ? '关(暂停)'
+            : '关';
+        if (diagnostics.interpolation == '开' && reason != '开' && state.playing) {
+          diagnostics.interpolationOff();
+        }
+        diagnostics.interpolation = reason;
+        diagnostics.rate = state.rate;
+        final apple = s.appleTvPlayer;
+        diagnostics.backend = apple == null
+            ? (s.applePlayer != null ? 'AVPlayer' : 'mpv')
+            : apple.useLocalDecoder
+            ? 'mpv(${apple.decoder})'
+            : 'AVPlayer';
+      }
       return DanmakuLayer(
         key: ObjectKey(s),
         comments: comments,
