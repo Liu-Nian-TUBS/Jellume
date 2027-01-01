@@ -71,6 +71,19 @@ Future<TvPlaybackPlan> negotiateTvPlayback({
   );
   final known = knownSource == null ? null : inspect(knownSource);
   final id = sourceId ?? string(knownSource?['Id']);
+  if (api.isPlex) {
+    return _negotiatePlexTvPlayback(
+      api: api,
+      itemId: itemId,
+      scope: scope,
+      caps: caps,
+      inspect: inspect,
+      sourceId: id,
+      maxBitrate: maxBitrate,
+      minimumStage: minimumStage,
+      onPlaybackInfo: onPlaybackInfo,
+    );
+  }
   final options = {
     ...playbackQualityOptions(maxBitrate),
     'UserId': api.server.userId,
@@ -204,6 +217,101 @@ TvPlaybackPlan? _fixedBitratePlan(
     source,
     sessionId,
     uri,
+    media.audioIndex,
+    TvPlaybackStage.transcode,
+    'fixed bitrate ${media.description}',
+    'Transcode',
+  );
+}
+
+Future<TvPlaybackPlan> _negotiatePlexTvPlayback({
+  required MediaApi api,
+  required String itemId,
+  required RequestScope scope,
+  required TvDecoderCapabilities caps,
+  required TvMediaCompatibility Function(Json raw) inspect,
+  required String sourceId,
+  required int? maxBitrate,
+  required TvPlaybackStage minimumStage,
+  void Function(Json response, String? selectedId)? onPlaybackInfo,
+}) async {
+  final item = await api.item(itemId, scope);
+  scope.check();
+  final sessionId = 'plex-${DateTime.now().microsecondsSinceEpoch}';
+  final result = {
+    'MediaSources': item.sources,
+    'PlaySessionId': sessionId,
+  };
+  if (!scope.cancelled) {
+    onPlaybackInfo?.call(result, sourceId.isEmpty ? null : sourceId);
+  }
+  final source = item.sources
+      .where((s) => sourceId.isEmpty || s['Id'] == sourceId)
+      .firstOrNull;
+  if (source == null) {
+    throw const FormatException('服务器没有返回可用的媒体版本');
+  }
+  final media = inspect(source);
+  if (maxBitrate == null) {
+    final stage = media.dolbyHls
+        ? TvPlaybackStage.direct
+        : minimumStage == TvPlaybackStage.local
+        ? TvPlaybackStage.local
+        : media.minimumStage;
+    return TvPlaybackPlan._(
+      source,
+      sessionId,
+      originalPlaybackUri(api, itemId, source, sessionId),
+      media.audioIndex,
+      stage,
+      '${stage.name} ${media.description}',
+      'DirectPlay',
+      dolbyHls: media.dolbyHls,
+    );
+  }
+  final partId = string(source['PlexPartId']);
+  final audioIndex = media.audioIndex;
+  if (partId.isNotEmpty && audioIndex != null) {
+    final audioStreamId = objects(source['MediaStreams'])
+        .where((s) => s['Type'] == 'Audio' && s['Index'] == audioIndex)
+        .map((s) => s['PlexStreamId'])
+        .firstOrNull;
+    if (audioStreamId != null) {
+      try {
+        await api.request(
+          'PUT',
+          '/library/parts/${Uri.encodeComponent(partId)}',
+          params: {'audioStreamID': audioStreamId},
+          scope: scope,
+        );
+      } on Cancelled {
+        rethrow;
+      } catch (_) {}
+    }
+  }
+  final mediaIndex = source['PlexMediaIndex'] is int ? source['PlexMediaIndex'] : 0;
+  final transcodeUri = api.url('/video/:/transcode/universal/start.m3u8', {
+    'path': '/library/metadata/$itemId',
+    'mediaIndex': mediaIndex,
+    'partIndex': 0,
+    'protocol': 'hls',
+    'fastSeek': 1,
+    'directPlay': 0,
+    'directStream': 1,
+    'subtitleSize': 100,
+    'audioBoost': 100,
+    'maxVideoBitrate': (maxBitrate / 1000).round(),
+    'videoQuality': 100,
+    'session': sessionId,
+    'X-Plex-Platform': 'tvOS',
+    'X-Plex-Client-Identifier': api.server.deviceId,
+    if (caps.hevc) 'videoCodec': 'hevc,h264' else 'videoCodec': 'h264',
+    if (api.server.token.isNotEmpty) 'X-Plex-Token': api.server.token,
+  });
+  return TvPlaybackPlan._(
+    source,
+    sessionId,
+    transcodeUri,
     media.audioIndex,
     TvPlaybackStage.transcode,
     'fixed bitrate ${media.description}',

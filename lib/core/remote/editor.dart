@@ -157,8 +157,8 @@ class RemoteEditor {
     final name = remoteText(data['name'], empty: true);
     final address = _address(remoteText(data['address'], max: 8192));
     final protocol = remoteText(data['protocol']);
-    final user = remoteText(data['username']);
-    if (!const ['emby', 'jellyfin'].contains(protocol)) {
+    final user = remoteText(data['username'], empty: protocol == 'plex');
+    if (!const ['emby', 'jellyfin', 'plex'].contains(protocol)) {
       throw const FormatException('无效的配置项');
     }
     final endpoint = mediaServerAddress(address);

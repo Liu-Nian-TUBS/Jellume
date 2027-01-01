@@ -274,7 +274,11 @@ class Server {
     if (remoteServerId.isNotEmpty) 'remoteServerId': remoteServerId,
     if (clientName.isNotEmpty) 'clientName': clientName,
   };
-  String get label => protocol == 'emby' ? 'Emby' : 'Jellyfin';
+  String get label => switch (protocol) {
+    'emby' => 'Emby',
+    'plex' => 'Plex',
+    _ => 'Jellyfin',
+  };
   Json toStorageJson() => {
     ...toJson(),
     if (importedSession) 'importedSession': true,

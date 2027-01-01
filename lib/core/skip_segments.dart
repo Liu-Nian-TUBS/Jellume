@@ -31,7 +31,9 @@ int skipSeconds(Json settings, String? key, SegmentKind kind) {
 
 extension MediaSegmentsApi on MediaApi {
   Future<List<Json>> skipMarkers(String id, RequestScope scope) async {
-    if (server.protocol == 'emby' || id.isEmpty) return const [];
+    if (server.protocol == 'emby' || server.protocol == 'plex' || id.isEmpty) {
+      return const [];
+    }
     try {
       final result = await get(
         '/MediaSegments/${Uri.encodeComponent(id)}',

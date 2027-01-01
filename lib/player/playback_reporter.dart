@@ -46,9 +46,30 @@ class PlaybackReporter {
     DateTime? captured,
   }) async {
     final observed = captured ?? DateTime.now();
-    final sent = await _send(
-      (scope) => _api.post(path, body: body, scope: scope),
-    );
+    final sent = await _send((scope) {
+      if (_api.isPlex) {
+        final state = stopped || path.endsWith('/Stopped')
+            ? 'stopped'
+            : body['IsPaused'] == true
+            ? 'paused'
+            : 'playing';
+        final posTicks = body['PositionTicks'] is num
+            ? (body['PositionTicks'] as num).toInt()
+            : 0;
+        final durTicks = body['DurationTicks'] is num
+            ? (body['DurationTicks'] as num).toInt()
+            : 0;
+        return _api.plex.reportTimeline(
+          itemId: string(body['ItemId']),
+          state: state,
+          positionMs: posTicks ~/ 10000,
+          durationMs: durTicks ~/ 10000,
+          playSessionId: string(body['PlaySessionId']),
+          scope: scope,
+        );
+      }
+      return _api.post(path, body: body, scope: scope);
+    });
     if (recovery != null) {
       await recovery!.record(
         _api.server,
@@ -97,8 +118,11 @@ class PlaybackReporter {
       );
     }
     if (encoded && string(body['PlaySessionId']).isNotEmpty) {
-      await _send(
-        (scope) => _api.request(
+      await _send((scope) {
+        if (_api.isPlex) {
+          return _api.plex.stopTranscode(string(body['PlaySessionId']), scope);
+        }
+        return _api.request(
           'DELETE',
           '/Videos/ActiveEncodings',
           params: {
@@ -106,8 +130,8 @@ class PlaybackReporter {
             'PlaySessionId': body['PlaySessionId'],
           },
           scope: scope,
-        ),
-      );
+        );
+      });
     }
   }
 

@@ -79,6 +79,13 @@ Uri originalPlaybackUri(
     throw const FormatException('服务器未提供可直接播放的原片，请更换媒体版本或手动选择固定码率');
   }
   checkHttpPolicy(api.base, approvedServer: api.approvedHttpServer);
+  if (api.isPlex) {
+    final partKey = string(source['PlexPartKey']);
+    if (partKey.isEmpty) {
+      throw const FormatException('服务器未提供可直接播放的原片，请更换媒体版本或手动选择固定码率');
+    }
+    return api.resolveMedia(partKey);
+  }
   // Both DirectStreamUrl and TranscodingUrl can identify dynamic media.
   // Bind the static request to the exact version selected in PlaybackInfo.
   return api.url('/Videos/${Uri.encodeComponent(itemId)}/stream', {

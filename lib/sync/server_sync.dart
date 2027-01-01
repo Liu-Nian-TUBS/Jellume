@@ -185,7 +185,7 @@ List<Server> _validateServers(Object? value, {required bool preserveBlocked}) {
   return value.map((entry) {
     final row = object(entry);
     final protocol = text(row, 'protocol', 30);
-    if (!['emby', 'jellyfin'].contains(protocol)) {
+    if (!['emby', 'jellyfin', 'plex'].contains(protocol)) {
       throw const FormatException('同步文件包含不支持的服务器类型');
     }
     final address = text(row, 'address', 8192);

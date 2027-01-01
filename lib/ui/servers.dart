@@ -229,13 +229,19 @@ class ServerIcon extends StatelessWidget {
     decoration: BoxDecoration(
       borderRadius: BorderRadius.circular(16),
       gradient: LinearGradient(
-        colors: protocol == 'emby'
-            ? [const Color(0xff72ce7b), const Color(0xff22a760)]
-            : [const Color(0xff9676e8), const Color(0xff42a5e9)],
+        colors: switch (protocol) {
+          'emby' => [const Color(0xff72ce7b), const Color(0xff22a760)],
+          'plex' => [const Color(0xfff5b942), const Color(0xffe5a00d)],
+          _ => [const Color(0xff9676e8), const Color(0xff42a5e9)],
+        },
       ),
     ),
     child: Icon(
-      protocol == 'emby' ? CupertinoIcons.play_fill : CupertinoIcons.triangle,
+      switch (protocol) {
+        'emby' => CupertinoIcons.play_fill,
+        'plex' => CupertinoIcons.chevron_right,
+        _ => CupertinoIcons.triangle,
+      },
       color: Colors.white,
       size: 27,
     ),
@@ -589,8 +595,9 @@ class _ServerFormState extends State<ServerForm> {
       for (final entry in const {
         'jellyfin': 'Jellyfin',
         'emby': 'Emby',
+        'plex': 'Plex',
       }.entries) ...[
-        if (entry.key == 'emby') const SizedBox(width: 8),
+        if (entry.key != 'jellyfin') const SizedBox(width: 8),
         Expanded(
           child: GlassOptionButton(
             entry.value,
@@ -631,7 +638,9 @@ class _ServerFormState extends State<ServerForm> {
         decoration: InputDecoration(
           prefixIcon: const Icon(CupertinoIcons.link, size: 19),
           labelText: context.tr('服务器地址'),
-          hintText: 'https://media.example.com',
+          hintText: protocol == 'plex'
+              ? 'http://192.168.1.10:32400'
+              : 'https://media.example.com',
           errorMaxLines: 5,
         ),
         validator: (s) {
@@ -648,10 +657,14 @@ class _ServerFormState extends State<ServerForm> {
         controller: username,
         decoration: InputDecoration(
           prefixIcon: const Icon(CupertinoIcons.person, size: 19),
-          labelText: context.tr('用户名'),
+          labelText: protocol == 'plex'
+              ? context.tr('用户名（填 Token 时可留空）')
+              : context.tr('用户名'),
         ),
-        validator: (s) =>
-            s == null || s.trim().isEmpty ? context.tr('请输入用户名') : null,
+        validator: (s) {
+          if (protocol == 'plex') return null;
+          return s == null || s.trim().isEmpty ? context.tr('请输入用户名') : null;
+        },
       ),
       const SizedBox(height: 16),
       _field(
@@ -659,7 +672,9 @@ class _ServerFormState extends State<ServerForm> {
         obscureText: obscure,
         decoration: InputDecoration(
           prefixIcon: const Icon(CupertinoIcons.lock, size: 19),
-          labelText: context.tr('密码'),
+          labelText: protocol == 'plex'
+              ? context.tr('密码 / Plex Token')
+              : context.tr('密码'),
           suffixIcon: TvMode.of(context)
               ? null
               : IconButton(
@@ -670,6 +685,12 @@ class _ServerFormState extends State<ServerForm> {
                   onPressed: () => setState(() => obscure = !obscure),
                 ),
         ),
+        validator: (s) {
+          if (protocol == 'plex' && (s == null || s.trim().isEmpty)) {
+            return context.tr('请输入密码或 Plex Token');
+          }
+          return null;
+        },
         onSubmitted: (_) => submit(),
       ),
       if (widget.existing?.importedSession == true || widget.loginAsNewDevice)
@@ -750,7 +771,7 @@ class _ServerFormState extends State<ServerForm> {
                     ),
                     const SizedBox(height: 20),
                     ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 320),
+                      constraints: const BoxConstraints(maxWidth: 380),
                       child: _protocolSelector(),
                     ),
                   ],

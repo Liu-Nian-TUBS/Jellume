@@ -687,14 +687,23 @@ class AppState extends ChangeNotifier {
     });
     final metadata = _createApi(withConsent(authenticated));
     var info = <String, dynamic>{};
-    try {
-      info = object(await metadata.get('/System/Info/Public', scope: scope));
-    } on Cancelled {
-      rethrow;
-    } catch (_) {
-      /* Valid login survives unavailable public metadata. */
-    } finally {
+    if (protocol == 'plex') {
+      info = {
+        'ServerName': result['ServerName'],
+        'Version': result['ServerVersion'],
+        'Id': result['ServerId'],
+      };
       metadata.close();
+    } else {
+      try {
+        info = object(await metadata.get('/System/Info/Public', scope: scope));
+      } on Cancelled {
+        rethrow;
+      } catch (_) {
+        /* Valid login survives unavailable public metadata. */
+      } finally {
+        metadata.close();
+      }
     }
     scope.check();
     return withConsent(

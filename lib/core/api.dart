@@ -10,6 +10,7 @@ import '../l10n/strings.dart';
 import 'models.dart';
 import 'network_policy.dart';
 import 'network_proxy.dart';
+import 'plex_api.dart';
 import 'subtitle_discovery.dart';
 import 'subtitles.dart';
 
@@ -121,7 +122,14 @@ Uri _normalizePath(Uri uri, String? newProtocol, bool stripWebPath) {
 class MediaApi {
   final Server server;
   final ClientIdentity identity;
+  late final PlexAdapter plex = PlexAdapter(this);
+  bool get isPlex => server.protocol == 'plex';
   MediaApi(this.server, {this.identity = const ClientIdentity(), this._client});
+
+  Object? decodeJsonBytes(Uint8List bytes) {
+    final text = utf8.decode(bytes);
+    return text.isEmpty ? null : jsonDecode(text);
+  }
 
   String get userAgent => identity.userAgent;
 
@@ -218,6 +226,7 @@ class MediaApi {
     if (server.token.isNotEmpty) 'Token': server.token,
   };
   Map<String, String> get headers {
+    if (isPlex) return plex.headers;
     final auth =
         'MediaBrowser ${authFields.entries.map((e) => '${e.key}="${Uri.encodeComponent(e.value.toString())}"').join(', ')}';
     return {
@@ -303,6 +312,7 @@ class MediaApi {
     String password,
     RequestScope scope,
   ) async {
+    if (isPlex) return plex.login(username, password, scope);
     final Json result;
     try {
       result = object(
@@ -326,6 +336,7 @@ class MediaApi {
   }
 
   Future<bool> allowsVideoTranscoding(RequestScope scope) async {
+    if (isPlex) return server.token.isNotEmpty;
     if (server.userId.isEmpty || server.token.isEmpty) return false;
     final user = object(await get('/Users/$uid', scope: scope));
     return identical(
@@ -334,27 +345,33 @@ class MediaApi {
     );
   }
 
-  Future<MediaPage> views(RequestScope scope) async => MediaPage.parse(
-    await get(
-      '/Users/$uid/Views',
-      params: {'IncludeHidden': false, 'Fields': fields},
-      scope: scope,
-    ),
-  );
-  Future<MediaPage> query(Json params, RequestScope scope) async =>
-      MediaPage.parse(
-        await get(
-          '/Users/$uid/Items',
-          params: {
-            'Recursive': true,
-            'EnableTotalRecordCount': true,
-            'ImageTypeLimit': 1,
-            'Fields': fields,
-            ...params,
-          },
-          scope: scope,
-        ),
-      );
+  Future<MediaPage> views(RequestScope scope) async {
+    if (isPlex) return plex.views(scope);
+    return MediaPage.parse(
+      await get(
+        '/Users/$uid/Views',
+        params: {'IncludeHidden': false, 'Fields': fields},
+        scope: scope,
+      ),
+    );
+  }
+
+  Future<MediaPage> query(Json params, RequestScope scope) async {
+    if (isPlex) return plex.query(params, scope);
+    return MediaPage.parse(
+      await get(
+        '/Users/$uid/Items',
+        params: {
+          'Recursive': true,
+          'EnableTotalRecordCount': true,
+          'ImageTypeLimit': 1,
+          'Fields': fields,
+          ...params,
+        },
+        scope: scope,
+      ),
+    );
+  }
 
   Future<MediaPage> watchHistory(
     int offset,
@@ -362,6 +379,9 @@ class MediaApi {
     RequestScope scope, {
     String? seriesId,
   }) async {
+    if (isPlex) {
+      return plex.watchHistory(offset, limit, scope, seriesId: seriesId);
+    }
     final page = await query({
       'StartIndex': offset,
       'Limit': limit,
@@ -440,49 +460,61 @@ class MediaApi {
     );
   }
 
-  Future<MediaPage> resume(int start, RequestScope scope) async =>
-      MediaPage.parse(
-        await get(
-          '/Users/$uid/Items/Resume',
-          params: {
-            'StartIndex': start,
-            'Limit': 24,
-            'Recursive': true,
-            'MediaTypes': 'Video',
-            'Fields': fields,
-          },
-          scope: scope,
-        ),
-      );
-  Future<MediaPage> nextUp(int start, RequestScope scope) async =>
-      MediaPage.parse(
-        await get(
-          '/Shows/NextUp',
-          params: {
-            'UserId': server.userId,
-            'StartIndex': start,
-            'Limit': 24,
-            'Fields': fields,
-          },
-          scope: scope,
-        ),
-      );
-  Future<MediaItem> item(String id, RequestScope scope) async =>
-      MediaItem.fromJson(
-        await get(
-          '/Users/$uid/Items/${Uri.encodeComponent(id)}',
-          params: {'Fields': fields},
-          scope: scope,
-        ),
-      );
-  Future<MediaPage> seasons(String id, RequestScope scope) async =>
-      MediaPage.parse(
-        await get(
-          '/Shows/${Uri.encodeComponent(id)}/Seasons',
-          params: {'UserId': server.userId, 'Fields': fields},
-          scope: scope,
-        ),
-      );
+  Future<MediaPage> resume(int start, RequestScope scope) async {
+    if (isPlex) return plex.resume(start, scope);
+    return MediaPage.parse(
+      await get(
+        '/Users/$uid/Items/Resume',
+        params: {
+          'StartIndex': start,
+          'Limit': 24,
+          'Recursive': true,
+          'MediaTypes': 'Video',
+          'Fields': fields,
+        },
+        scope: scope,
+      ),
+    );
+  }
+
+  Future<MediaPage> nextUp(int start, RequestScope scope) async {
+    if (isPlex) return plex.nextUp(start, scope);
+    return MediaPage.parse(
+      await get(
+        '/Shows/NextUp',
+        params: {
+          'UserId': server.userId,
+          'StartIndex': start,
+          'Limit': 24,
+          'Fields': fields,
+        },
+        scope: scope,
+      ),
+    );
+  }
+
+  Future<MediaItem> item(String id, RequestScope scope) async {
+    if (isPlex) return plex.item(id, scope);
+    return MediaItem.fromJson(
+      await get(
+        '/Users/$uid/Items/${Uri.encodeComponent(id)}',
+        params: {'Fields': fields},
+        scope: scope,
+      ),
+    );
+  }
+
+  Future<MediaPage> seasons(String id, RequestScope scope) async {
+    if (isPlex) return plex.seasons(id, scope);
+    return MediaPage.parse(
+      await get(
+        '/Shows/${Uri.encodeComponent(id)}/Seasons',
+        params: {'UserId': server.userId, 'Fields': fields},
+        scope: scope,
+      ),
+    );
+  }
+
   static const episodePageSize = 24;
 
   Future<MediaPage> episodes(
@@ -490,51 +522,63 @@ class MediaApi {
     String? season,
     int offset,
     RequestScope scope,
-  ) async => MediaPage.parse(
-    await get(
-      '/Shows/${Uri.encodeComponent(id)}/Episodes',
-      params: {
-        'UserId': server.userId,
-        'SeasonId': season,
-        'StartIndex': offset,
-        'Limit': episodePageSize,
-        'EnableTotalRecordCount': true,
-        'Fields': 'Overview,PrimaryImageAspectRatio,SeriesName,ProviderIds',
-      },
-      scope: scope,
-    ),
-  );
+  ) async {
+    if (isPlex) return plex.episodes(id, season, offset, scope);
+    return MediaPage.parse(
+      await get(
+        '/Shows/${Uri.encodeComponent(id)}/Episodes',
+        params: {
+          'UserId': server.userId,
+          'SeasonId': season,
+          'StartIndex': offset,
+          'Limit': episodePageSize,
+          'EnableTotalRecordCount': true,
+          'Fields': 'Overview,PrimaryImageAspectRatio,SeriesName,ProviderIds',
+        },
+        scope: scope,
+      ),
+    );
+  }
+
   Future<MediaPage> queueEpisodes(
     String id,
     int offset,
     RequestScope scope,
-  ) async => MediaPage.parse(
-    await get(
-      '/Shows/${Uri.encodeComponent(id)}/Episodes',
-      params: {
-        'UserId': server.userId,
-        'StartIndex': offset,
-        'Limit': 100,
-        'EnableTotalRecordCount': true,
-        'Fields': 'SeriesName,ProviderIds',
-        'EnableImages': false,
-      },
-      scope: scope,
-    ),
-  );
+  ) async {
+    if (isPlex) return plex.queueEpisodes(id, offset, scope);
+    return MediaPage.parse(
+      await get(
+        '/Shows/${Uri.encodeComponent(id)}/Episodes',
+        params: {
+          'UserId': server.userId,
+          'StartIndex': offset,
+          'Limit': 100,
+          'EnableTotalRecordCount': true,
+          'Fields': 'SeriesName,ProviderIds',
+          'EnableImages': false,
+        },
+        scope: scope,
+      ),
+    );
+  }
 
   Future<MediaPage> similar(
     String id,
     RequestScope scope, {
     int? limit,
-  }) async => MediaPage.parse(
-    await get(
-      '/Items/${Uri.encodeComponent(id)}/Similar',
-      params: {'UserId': server.userId, 'Fields': fields, 'Limit': limit},
-      scope: scope,
-    ),
-  );
+  }) async {
+    if (isPlex) return plex.similar(id, scope, limit: limit);
+    return MediaPage.parse(
+      await get(
+        '/Items/${Uri.encodeComponent(id)}/Similar',
+        params: {'UserId': server.userId, 'Fields': fields, 'Limit': limit},
+        scope: scope,
+      ),
+    );
+  }
+
   Future<void> favorite(String id, bool value, RequestScope scope) async {
+    if (isPlex) return plex.favorite(id, value, scope);
     await request(
       value ? 'POST' : 'DELETE',
       '/Users/$uid/FavoriteItems/${Uri.encodeComponent(id)}',
@@ -543,6 +587,7 @@ class MediaApi {
   }
 
   Future<void> played(String id, bool value, RequestScope scope) async {
+    if (isPlex) return plex.played(id, value, scope);
     await request(
       value ? 'POST' : 'DELETE',
       '/Users/$uid/PlayedItems/${Uri.encodeComponent(id)}',
@@ -551,6 +596,7 @@ class MediaApi {
   }
 
   Future<Json> filters(String parent, String types, RequestScope scope) async {
+    if (isPlex) return plex.filters(parent, types, scope);
     final params = {
       'UserId': server.userId,
       'ParentId': parent,
@@ -633,6 +679,7 @@ class MediaApi {
     {'maxWidth': width, 'quality': 90, 'tag': tag},
   ).toString();
   String? artwork(MediaItem item, [String type = 'Primary', int width = 600]) {
+    if (isPlex) return plex.artwork(item, type, width);
     final tags = object(item.data['ImageTags']);
     if (type == 'Backdrop') {
       if (item.data['BackdropImageTags'] is List &&
@@ -799,6 +846,11 @@ class MediaApi {
   /// Only same-server URLs may receive this server's token. External URLs retain
   /// their own query and are never granted our account credentials.
   Uri resolveMedia(String input, {bool authenticate = true}) {
+    if (isPlex) {
+      final resolved = plex.resolveMedia(input, authenticate: authenticate);
+      checkHttpPolicy(resolved, approvedServer: approvedHttpServer);
+      return resolved;
+    }
     final resolved = _mediaLocation(input);
     if (!['http', 'https'].contains(resolved.scheme) ||
         resolved.host.isEmpty ||

@@ -278,7 +278,7 @@ final class _PlaybackProbe {
           'cache_kib_s': s.cacheSpeed.value ~/ 1024,
         },
       'playback_setup': {
-        if (const {'jellyfin', 'emby'}.contains(s.server.protocol))
+        if (const {'jellyfin', 'emby', 'plex'}.contains(s.server.protocol))
           'server_type': s.server.protocol,
         'server_https': s.server.address.startsWith('https://'),
         'proxy': proxy.blocked
