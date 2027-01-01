@@ -429,15 +429,26 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
 
   void armHide() {
     hide?.cancel();
-    final seconds = session?.app.value('autoHideControlsSeconds') ?? (_tv ? 5 : 3);
-    if (seconds <= 0) return;
+    final configured = session?.app.value('autoHideControlsSeconds') ?? 3;
+    if (configured <= 0) return;
+    // Remote navigation is slower than touch. Every key press restarts this.
+    final seconds = _tv && configured < 5 ? 5 : configured;
     hide = Timer(Duration(milliseconds: (seconds * 1000).round()), () {
-      if (mounted &&
-          !menuOpen &&
-          drag == null &&
-          !gestureDragging &&
-          !switching &&
-          (!_tv || session?.player.state.playing == true)) {
+      if (!mounted ||
+          menuOpen ||
+          drag != null ||
+          gestureDragging ||
+          switching) {
+        return;
+      }
+      if (_tv) {
+        // Keep the transport visible while paused or on the skip button.
+        if (controls &&
+            session?.player.state.playing == true &&
+            !_segmentFocus.hasFocus) {
+          _hideTvControls();
+        }
+      } else {
         setState(() => controls = false);
       }
     });
@@ -475,6 +486,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   }
 
   KeyEventResult _handleTvKey(FocusNode node, KeyEvent event) {
+    // Any remote input while the transport is visible postpones auto-hide.
+    if (controls && event is KeyDownEvent) armHide();
     if (_upNext != null) return KeyEventResult.ignored;
     final key = event.logicalKey;
     if (_segmentFocus.hasFocus && key == LogicalKeyboardKey.arrowDown) {
@@ -536,6 +549,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     } else if (event is KeyDownEvent) {
       setState(() => controls = true);
       _focusTvTransport();
+      armHide();
     }
     return KeyEventResult.handled;
   }

@@ -230,8 +230,8 @@ class _DanmakuLayerState extends State<DanmakuLayer>
   double _anchor = 0;
   double _correction = 0;
 
-  // Allow missed native position polls without freezing interpolation.
-  static const _limit = Duration(milliseconds: 1000);
+  // Allow one missed 250 ms mpv poll, then freeze until a new sample.
+  static const _limit = Duration(milliseconds: 500);
 
   void _tick(Duration _) {
     final elapsed = SchedulerBinding.instance.currentFrameTimeStamp - _sampleAt;
@@ -240,7 +240,7 @@ class _DanmakuLayerState extends State<DanmakuLayer>
     displayTime.value =
         _anchor +
         seconds * widget.interpolationRate +
-        _correction * (1 - seconds / .35).clamp(0.0, 1.0);
+        _correction * (1 - seconds / .25).clamp(0.0, 1.0);
     if (elapsed >= _limit) _ticker.stop();
   }
 
@@ -272,12 +272,12 @@ class _DanmakuLayerState extends State<DanmakuLayer>
     final error = displayTime.value - _anchor;
     // A decoder can report the seek target before it has decoded a frame.
     // Hold that target until playback actually advances.
-    if (continuing && (widget.time < old.time || error.abs() > 1.2 * rate)) {
+    if (continuing && (widget.time < old.time || error.abs() > .5 * rate)) {
       if (_ticker.isActive) _ticker.stop();
       displayTime.value = widget.time;
       return;
     }
-    if (continuing && _ticker.isActive && error.abs() < .4 * rate) {
+    if (continuing && _ticker.isActive && error.abs() < .1 * rate) {
       _correction = error;
     }
     displayTime.value = _anchor + _correction;

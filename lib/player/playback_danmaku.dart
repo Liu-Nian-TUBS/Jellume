@@ -119,7 +119,10 @@ class PlaybackDanmaku extends ChangeNotifier {
   Future<void> _loadSource({Json? choice, bool search = false}) async {
     final work = _replaceWork();
     final source = search || choice != null ? null : _app.text('danmakuSource');
-    final base = source == 'server' ? null : _app.text('danmakuApiUrl');
+    // Plex has no danmaku server plugin. Use the configured custom API instead.
+    final base = source == 'server' && _server.protocol != 'plex'
+        ? null
+        : _app.text('danmakuApiUrl');
     bool current() =>
         _current(work) &&
         (source == null || _app.text('danmakuSource') == source) &&

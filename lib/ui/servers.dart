@@ -10,6 +10,7 @@ import '../core/state.dart';
 import 'components.dart';
 import 'disconnected_page.dart';
 import 'http_confirmation.dart';
+import 'plex_link_dialog.dart';
 import 'theme.dart';
 import 'tv_mode.dart';
 
@@ -550,6 +551,20 @@ class _ServerFormState extends State<ServerForm> {
     }
   }
 
+  Future<void> linkPlex() async {
+    if (busy) return;
+    final app = AppScope.read(context);
+    final result = await showPlexLinkDialog(context, app.clientIdentity);
+    if (result == null || !mounted) return;
+    setState(() {
+      address.text = result.address;
+      username.clear();
+      password.text = result.token;
+      if (name.text.trim().isEmpty) name.text = result.name;
+    });
+    await submit();
+  }
+
   Widget _field({
     required TextEditingController controller,
     required InputDecoration decoration,
@@ -623,6 +638,19 @@ class _ServerFormState extends State<ServerForm> {
   Widget _connectionFields() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      if (protocol == 'plex') ...[
+        FilledButton.icon(
+          onPressed: busy ? null : linkPlex,
+          icon: const Icon(CupertinoIcons.qrcode, size: 19),
+          label: Text(context.tr('扫码或配对码登录 Plex（推荐）')),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          context.tr('登录后自动找到服务器，不用填地址。也可以在下面手动填写地址，用 Token 或账号密码登录。'),
+          style: TextStyle(color: secondaryText(context), fontSize: 12, height: 1.6),
+        ),
+        const SizedBox(height: 18),
+      ],
       _field(
         controller: name,
         decoration: InputDecoration(

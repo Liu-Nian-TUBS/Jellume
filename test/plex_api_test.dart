@@ -5,7 +5,9 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:jellume/core/api.dart';
 import 'package:jellume/core/models.dart';
+import 'package:jellume/core/client_identity.dart';
 import 'package:jellume/core/playback_quality.dart';
+import 'package:jellume/core/plex_link.dart';
 import 'package:jellume/core/tvos_playback.dart';
 import 'package:jellume/player/playback_reporter.dart';
 
@@ -230,5 +232,45 @@ void main() {
     expect(calls.any((u) => u.path == '/:/timeline' && u.queryParameters['state'] == 'playing'), true);
     expect(calls.any((u) => u.path == '/:/timeline' && u.queryParameters['state'] == 'stopped'), true);
     expect(calls.any((u) => u.path == '/video/:/transcode/universal/stop'), true);
+  });
+
+  test('PlexLink lists servers and orders local, remote, relay', () async {
+    final client = MockClient((req) async {
+      if (req.url.path == '/api/v2/pins/7') {
+        return http.Response(jsonEncode({'id': 7, 'code': 'ABCD', 'authToken': 'acct'}), 200);
+      }
+      if (req.url.path == '/api/v2/resources') {
+        expect(req.headers['X-Plex-Token'], 'acct');
+        return http.Response(
+          jsonEncode([
+            {'name': 'Player', 'provides': 'player', 'connections': []},
+            {
+              'name': 'NAS',
+              'provides': 'server',
+              'owned': true,
+              'accessToken': 'server-token',
+              'connections': [
+                {'protocol': 'https', 'address': '1.2.3.4', 'port': 32400, 'uri': 'https://1-2-3-4.x.plex.direct:32400', 'local': false, 'relay': false},
+                {'protocol': 'https', 'address': '9.9.9.9', 'port': 8443, 'uri': 'https://relay.plex.direct:8443', 'local': false, 'relay': true},
+                {'protocol': 'https', 'address': '192.168.31.101', 'port': 32400, 'uri': 'https://192-168-31-101.x.plex.direct:32400', 'local': true, 'relay': false},
+              ],
+            },
+          ]),
+          200,
+        );
+      }
+      return http.Response('', 404);
+    });
+    final link = PlexLink(const ClientIdentity(), 'client-1', client: client);
+    expect(await link.checkPin(const PlexPin(7, 'ABCD')), 'acct');
+    final servers = await link.servers('acct');
+    expect(servers.map((s) => s.name), ['NAS']);
+    expect(servers.single.accessToken, 'server-token');
+    expect(PlexLink.candidates(servers.single), [
+      'https://192-168-31-101.x.plex.direct:32400',
+      'http://192.168.31.101:32400',
+      'https://1-2-3-4.x.plex.direct:32400',
+      'https://relay.plex.direct:8443',
+    ]);
   });
 }

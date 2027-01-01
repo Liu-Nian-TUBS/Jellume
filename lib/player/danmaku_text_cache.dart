@@ -8,20 +8,17 @@ import 'package:flutter/painting.dart';
 /// frame, including comments replayed only to determine lane occupancy.
 class DanmakuTextCache {
   static const capacity = 1024;
-  static const _maxRasterPerFrame = 4;
   final int maxRasterBytes;
-  DanmakuTextCache({this.maxRasterBytes = 48 * 1024 * 1024});
+  DanmakuTextCache({this.maxRasterBytes = 24 * 1024 * 1024});
   final _entries = <(String, int), TextPainter>{};
   final _images = <(String, int), ui.Image>{};
   double? _fontSize, _opacity;
   double _pixelRatio = 1;
   var _lastFrame = <(String, int)>{}, _frame = <(String, int)>{};
-  int _frameRasterized = 0;
   void beginFrame() {
     final reused = _lastFrame;
     _lastFrame = _frame;
     _frame = reused..clear();
-    _frameRasterized = 0;
   }
 
   int _rasterBytes = 0;
@@ -110,10 +107,6 @@ class DanmakuTextCache {
     _frame.add(key);
     var image = _images.remove(key);
     if (image == null) {
-      if (_frameRasterized >= _maxRasterPerFrame) {
-        painter.paint(canvas, offset);
-        return;
-      }
       while (_rasterBytes + bytes > maxRasterBytes && _images.isNotEmpty) {
         final oldest = _images.keys.first;
         if (_frame.contains(oldest) || _lastFrame.contains(oldest)) break;
@@ -138,7 +131,6 @@ class DanmakuTextCache {
         picture.dispose();
       }
       _rasterBytes += bytes;
-      _frameRasterized++;
     }
     _images[key] = image;
     canvas.drawImageRect(
