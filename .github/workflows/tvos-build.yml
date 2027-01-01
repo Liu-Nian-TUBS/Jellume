@@ -52,7 +52,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/flutter-tvos
-          key: flutter-tvos-v3.50.1-tvos.1.13.0
+          key: flutter-tvos-v3.50.1-tvos.1.13.0-${{ runner.arch }}
 
       - name: Install flutter-tvos v3.50.1-tvos.1.13.0
         if: steps.cache-tvos.outputs.cache-hit != 'true'
@@ -63,6 +63,11 @@ jobs:
 
       - name: Add flutter-tvos to PATH
         run: echo "$RUNNER_TEMP/flutter-tvos/bin" >> "$GITHUB_PATH"
+
+      - name: Use the newest Xcode on this runner
+        run: |
+          latest=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$latest" ]; then sudo xcode-select -s "$latest"; fi
 
       - name: Precache tvOS artifacts and check Xcode
         run: |
